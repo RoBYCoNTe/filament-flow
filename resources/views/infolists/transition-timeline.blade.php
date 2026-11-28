@@ -86,7 +86,7 @@
                                 class="shrink-0 pt-0.5 text-right text-xs text-gray-500 dark:text-gray-400"
                                 datetime="{{ $item->created_at->toIso8601String() }}"
                             >
-                                {{ $item->created_at->translatedFormat($dateFormat) }}
+                                {{ $item->created_at->copy()->timezone(\Filament\Support\Facades\FilamentTimezone::get())->translatedFormat($dateFormat) }}
                                 <span class="text-gray-400 dark:text-gray-500">· {{ $item->created_at->diffForHumans() }}</span>
                             </time>
                         </div>

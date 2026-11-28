@@ -108,7 +108,7 @@
                             @if($assignment['assigned_at'] !== null)
                                 <span class="inline-flex items-center gap-1">
                                     <x-filament::icon icon="heroicon-m-calendar-days" class="h-3.5 w-3.5" aria-hidden="true" />
-                                    {{ __('filament-flow::messages.assigned_at', ['date' => $assignment['assigned_at']->translatedFormat($dateFormat)]) }}
+                                    {{ __('filament-flow::messages.assigned_at', ['date' => $assignment['assigned_at']->copy()->timezone(\Filament\Support\Facades\FilamentTimezone::get())->translatedFormat($dateFormat)]) }}
                                 </span>
                             @endif
                             @if($assignment['assigned_by'] !== null)

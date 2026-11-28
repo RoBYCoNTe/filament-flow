@@ -36,10 +36,10 @@
                             <span class="font-semibold text-gray-800 dark:text-gray-100">{{ $exchange->label }}</span>
                         @endif
                         <span>
-                            {{ $exchange->requestedBy ? $exchange->requestedBy.' · ' : '' }}{{ $exchange->requestedAt?->translatedFormat($dateTimeFormat) ?? '—' }}
+                            {{ $exchange->requestedBy ? $exchange->requestedBy.' · ' : '' }}{{ $exchange->requestedAt?->copy()->timezone(\Filament\Support\Facades\FilamentTimezone::get())->translatedFormat($dateTimeFormat) ?? '—' }}
                         </span>
                         @if ($exchange->answeredAt)
-                            <span>→ {{ __('filament-flow::messages.open_requests_answered_on', ['date' => $exchange->answeredAt->translatedFormat($dateTimeFormat)]) }}</span>
+                            <span>→ {{ __('filament-flow::messages.open_requests_answered_on', ['date' => $exchange->answeredAt->copy()->timezone(\Filament\Support\Facades\FilamentTimezone::get())->translatedFormat($dateTimeFormat)]) }}</span>
                         @endif
                     </p>
 

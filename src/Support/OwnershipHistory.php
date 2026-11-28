@@ -2,6 +2,7 @@
 
 namespace RoBYCoNTe\FilamentFlow\Support;
 
+use Filament\Support\Facades\FilamentTimezone;
 use Illuminate\Database\Eloquent\Model;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowOwnerChange;
 
@@ -64,7 +65,7 @@ final class OwnershipHistory
             'to' => $to,
             'to_initials' => is_string($to) ? UserSummary::initials($to) : null,
             'by' => $change->changedBy?->getAttribute('name'),
-            'at' => $change->changed_at?->isoFormat('D MMM YYYY HH:mm'),
+            'at' => $change->changed_at?->copy()->timezone(FilamentTimezone::get())->isoFormat('D MMM YYYY HH:mm'),
             'retention' => $retention,
             'retention_label' => self::retentionLabel($retention),
             'retained' => $retention !== 'none',

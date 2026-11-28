@@ -122,13 +122,13 @@
                                         ? 'filament-flow::messages.open_requests_message_by'
                                         : 'filament-flow::messages.open_requests_asked_by', [
                                             'name' => $request->requestedBy,
-                                            'date' => $request->requestedAt?->translatedFormat($dateTimeFormat) ?? '—',
+                                            'date' => $request->requestedAt?->copy()->timezone(\Filament\Support\Facades\FilamentTimezone::get())->translatedFormat($dateTimeFormat) ?? '—',
                                         ]) }}
                                 @else
                                     {{ __($isMessage
                                         ? 'filament-flow::messages.open_requests_message_on'
                                         : 'filament-flow::messages.open_requests_asked_on', [
-                                            'date' => $request->requestedAt?->translatedFormat($dateTimeFormat) ?? '—',
+                                            'date' => $request->requestedAt?->copy()->timezone(\Filament\Support\Facades\FilamentTimezone::get())->translatedFormat($dateTimeFormat) ?? '—',
                                         ]) }}
                                 @endif
                             </p>
@@ -154,11 +154,11 @@
                                 ])>
                                     @if ($isOverdue)
                                         {{ __('filament-flow::messages.open_requests_overdue', [
-                                            'date' => $request->deadline->translatedFormat($dateFormat),
+                                            'date' => $request->deadline->copy()->timezone(\Filament\Support\Facades\FilamentTimezone::get())->translatedFormat($dateFormat),
                                         ]) }}
                                     @else
                                         {{ __('filament-flow::messages.open_requests_deadline', [
-                                            'date' => $request->deadline->translatedFormat($dateFormat),
+                                            'date' => $request->deadline->copy()->timezone(\Filament\Support\Facades\FilamentTimezone::get())->translatedFormat($dateFormat),
                                         ]) }}
                                         @if ($remaining !== null)
                                             <span class="font-normal">
@@ -172,7 +172,7 @@
                             @if (! $isMessage && ! $isOpen && $request->answeredAt)
                                 <p class="text-xs text-gray-500 dark:text-gray-400">
                                     {{ __('filament-flow::messages.open_requests_answered_on', [
-                                        'date' => $request->answeredAt->translatedFormat($dateTimeFormat),
+                                        'date' => $request->answeredAt->copy()->timezone(\Filament\Support\Facades\FilamentTimezone::get())->translatedFormat($dateTimeFormat),
                                     ]) }}
                                 </p>
                             @endif

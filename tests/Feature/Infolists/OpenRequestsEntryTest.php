@@ -2,14 +2,18 @@
 
 namespace RoBYCoNTe\FilamentFlow\Tests\Feature\Infolists;
 
+use Filament\Support\Facades\FilamentTimezone;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RoBYCoNTe\FilamentFlow\Contracts\StoresRequestAttachments;
 use RoBYCoNTe\FilamentFlow\Infolists\Components\OpenRequestsEntry;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowStateTransition;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowTransition;
 use RoBYCoNTe\FilamentFlow\Support\OpenRequest;
+use RoBYCoNTe\FilamentFlow\Tests\Fixtures\Livewire\RecordDetailsHost;
 use RoBYCoNTe\FilamentFlow\Tests\Fixtures\Models\Order;
 use RoBYCoNTe\FilamentFlow\Tests\TestCase;
 
@@ -303,6 +307,51 @@ class OpenRequestsEntryTest extends TestCase
         $this->assertStringContainsString('data-exchange-recap', $html);
         $this->assertStringNotContainsString('<details open', $html, 'The recap starts folded.');
         $this->assertSame(1, preg_match_all('/data-exchange(?![-\\w])/', $html));
+    }
+
+    /** @return array<string,array{0:?string,1:string,2:string}> */
+    public static function hosts(): array
+    {
+        // The request is of 09:00 UTC of the 8th of March, the answer of 09:00 UTC of the 10th.
+        return [
+            'a host that sets nothing' => [null, '08/03/2026 09:00', '10/03/2026 09:00'],
+            'a host in Rome' => ['Europe/Rome', '08/03/2026 10:00', '10/03/2026 10:00'],
+            'a host in New York' => ['America/New_York', '08/03/2026 05:00', '10/03/2026 05:00'],
+        ];
+    }
+
+    #[DataProvider('hosts')]
+    public function test_the_recap_says_when_in_the_time_of_the_host(?string $timezone, string $requested, string $answered): void
+    {
+        if ($timezone !== null) {
+            FilamentTimezone::set($timezone);
+        }
+
+        [$order] = $this->exchange(answered: true);
+        $entry = $this->entry()->model($order);
+
+        $html = view('filament-flow::partials.exchange-recap', [
+            'entry' => $entry,
+            'exchanges' => $entry->getExchangeRecap(),
+            'dateTimeFormat' => 'd/m/Y H:i',
+        ])->render();
+
+        $this->assertStringContainsString($requested, $html);
+        $this->assertStringContainsString($answered, $html);
+    }
+
+    #[DataProvider('hosts')]
+    public function test_an_open_request_says_when_in_the_time_of_the_host(?string $timezone, string $requested): void
+    {
+        if ($timezone !== null) {
+            FilamentTimezone::set($timezone);
+        }
+
+        [$order] = $this->exchange(answered: false);
+
+        app()->setLocale('it');
+
+        Livewire::test(RecordDetailsHost::class, ['orderId' => $order->id])->assertSee($requested);
     }
 
     public function test_a_request_without_fields_has_no_labels(): void

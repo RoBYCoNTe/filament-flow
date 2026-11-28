@@ -16,7 +16,7 @@
                 <span class="font-medium text-gray-500 dark:text-gray-400">{{ $annotation['label'] ?? $key }}</span>
                 <span class="font-semibold text-gray-900 dark:text-white">{{ $annotation['value'] ?? '' }}</span>
                 @if ($at)
-                    <span class="text-gray-500 dark:text-gray-400">· {{ $at->translatedFormat($dateTimeFormat) }}</span>
+                    <span class="text-gray-500 dark:text-gray-400">· {{ $at->copy()->timezone(\Filament\Support\Facades\FilamentTimezone::get())->translatedFormat($dateTimeFormat) }}</span>
                 @endif
             </li>
         @endforeach
