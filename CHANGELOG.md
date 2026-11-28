@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-28
+
+### Added
+- The dates the package writes out follow the display timezone of Filament (`FilamentTimezone::set()`), as
+  the columns and the fields of Filament do: the timeline of the transitions, the open requests, the recap
+  of the exchanges, the annotations, the summary of the assignments and the history of the holders. A host
+  that sets nothing reads them in the timezone of the application, exactly as before. There is no new
+  configuration key. See [Dates and timezones](docs/guide/installation.md#dates-and-timezones).
+- The days left before the term of a request (`OpenRequest::daysRemaining()`) and the "same day" of a
+  scheduled check (`date_offset` with the `=` operator) are counted on the calendar of the display timezone.
+  A day with no time — a `date` column, a text like `2026-12-31` — starts at the local midnight; a moment
+  (a `datetime` column, a text that carries its timezone) stays a moment.
+
+### Changed
+- `OpenRequest::toArray()` writes `deadline`, `requested_at` and `answered_at` in ISO 8601 with their
+  timezone (`2026-12-31T18:00:00+00:00`) instead of `2026-12-31 18:00:00`. Read back with Carbon they are
+  the same moment; code that compares them as text has to be updated.
+- `OpenRequest::parseDate()` reads a text with no timezone in the display timezone of Filament — it is the
+  hour on the wall of who wrote it — and returns the moment in UTC. A text that carries its timezone is
+  taken as written. Nothing changes for a host that sets no display timezone.
+
+### Fixed
+- `OpenRequest::daysRemaining()` moved the term of the request to midnight, and the moment it was handed
+  too: after the call, a request due at six in the evening read as overdue from the start of the day. It
+  now works on copies.
+
+
 ## [0.8.2] - 2026-11-25
 
 ### Fixed
