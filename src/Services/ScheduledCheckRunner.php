@@ -2,6 +2,8 @@
 
 namespace RoBYCoNTe\FilamentFlow\Services;
 
+use DateTimeInterface;
+use Filament\Support\Facades\FilamentTimezone;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -184,16 +186,41 @@ class ScheduledCheckRunner
             return false;
         }
 
-        $targetDate = Carbon::parse($record->{$field})->addDays($offsetDays);
+        $timezone = FilamentTimezone::get();
+        $targetDate = $this->dateOf($record, $field, $timezone)->addDays($offsetDays);
 
         return match ($operator) {
             '<=' => now()->gte($targetDate),
             '>=' => now()->lte($targetDate),
-            '=' => now()->isSameDay($targetDate),
+            // The same day on the calendar people read, not on the one of the server.
+            '=' => now()->timezone($timezone)->isSameDay($targetDate->copy()->timezone($timezone)),
             '<' => now()->gt($targetDate),
             '>' => now()->lt($targetDate),
             default => false,
         };
+    }
+
+    /**
+     * The date a field of the record holds, as a moment.
+     *
+     * A day with no time — a `date` column, a text like "2026-12-31" — starts at midnight where
+     * people read it, in the display timezone of Filament; so does a date and time written with
+     * no timezone. A moment (a `datetime` column, a text that carries its timezone) is taken as
+     * it is.
+     */
+    protected function dateOf(Model $record, string $field, string $timezone): Carbon
+    {
+        $value = $record->{$field};
+
+        if (! $value instanceof DateTimeInterface) {
+            return Carbon::parse((string) $value, $timezone);
+        }
+
+        if ($record->hasCast($field, ['date', 'immutable_date'])) {
+            return Carbon::parse($value->format('Y-m-d'), $timezone);
+        }
+
+        return Carbon::instance($value);
     }
 
     /**

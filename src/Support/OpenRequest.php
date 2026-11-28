@@ -124,14 +124,25 @@ final readonly class OpenRequest
         return $this->deadline->lessThan($now ?? Carbon::now());
     }
 
-    /** Whole days left before the term: negative once it is past. */
+    /**
+     * Whole days left before the term: negative once it is past.
+     *
+     * The days are counted on the calendar of the display timezone of Filament: a term that
+     * falls today, where people read, is zero days away until that day ends. Neither the term
+     * nor the moment handed in is moved.
+     */
     public function daysRemaining(?Carbon $now = null): ?int
     {
         if ($this->deadline === null) {
             return null;
         }
 
-        return (int) ($now ?? Carbon::now())->startOfDay()->diffInDays($this->deadline->startOfDay(), false);
+        $timezone = FilamentTimezone::get();
+
+        $today = ($now ?? Carbon::now())->copy()->timezone($timezone)->startOfDay();
+        $dayOfTheTerm = $this->deadline->copy()->timezone($timezone)->startOfDay();
+
+        return (int) $today->diffInDays($dayOfTheTerm, false);
     }
 
     /** Whether the term is close enough to be worth warning about. */
