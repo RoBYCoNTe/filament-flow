@@ -2,6 +2,7 @@
 
 namespace RoBYCoNTe\FilamentFlow\Support;
 
+use Filament\Support\Facades\FilamentTimezone;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Throwable;
@@ -141,7 +142,13 @@ final readonly class OpenRequest
         return $remaining !== null && $remaining >= 0 && $remaining <= $days;
     }
 
-    /** A deadline the history carried as text, when it parses. */
+    /**
+     * A deadline the history carried as text, when it parses.
+     *
+     * A text with no timezone is the hour on the wall of who wrote it, so it is read in the
+     * display timezone of Filament; one that carries its timezone is taken as written. What
+     * comes back is the moment in UTC.
+     */
     public static function parseDate(mixed $value): ?Carbon
     {
         if ($value instanceof Carbon) {
@@ -157,13 +164,16 @@ final readonly class OpenRequest
         }
 
         try {
-            return Carbon::parse($value);
+            return Carbon::parse($value, FilamentTimezone::get())->utc();
         } catch (Throwable) {
             return null;
         }
     }
 
     /**
+     * The dates are written in ISO 8601 with their timezone: whoever reads the array back gets
+     * the same moment, wherever it runs.
+     *
      * @return array<string, mixed>
      */
     public function toArray(): array
@@ -177,11 +187,11 @@ final readonly class OpenRequest
             'to_state' => $this->toState,
             'to_state_label' => $this->toStateLabel,
             'note' => $this->note,
-            'deadline' => $this->deadline?->toDateTimeString(),
-            'requested_at' => $this->requestedAt?->toDateTimeString(),
+            'deadline' => $this->deadline?->toIso8601String(),
+            'requested_at' => $this->requestedAt?->toIso8601String(),
             'requested_by' => $this->requestedBy,
             'is_open' => $this->isOpen(),
-            'answered_at' => $this->answeredAt?->toDateTimeString(),
+            'answered_at' => $this->answeredAt?->toIso8601String(),
             'answered_by' => $this->answeredBy,
             'answered_by_transition' => $this->answeredByTransition,
             'scope' => $this->scope,
