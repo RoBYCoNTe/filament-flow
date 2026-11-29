@@ -10,6 +10,7 @@ use RoBYCoNTe\FilamentFlow\Events\StateEntered;
 use RoBYCoNTe\FilamentFlow\Events\StateExited;
 use RoBYCoNTe\FilamentFlow\Events\TransitionCompleted;
 use RoBYCoNTe\FilamentFlow\Exceptions\InvalidStateException;
+use RoBYCoNTe\FilamentFlow\Exceptions\StaleStateException;
 use RoBYCoNTe\FilamentFlow\Exceptions\UnauthorizedTransitionException;
 use RoBYCoNTe\FilamentFlow\Models\Workflow;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowStateTransition;
@@ -279,26 +280,30 @@ trait HasDatabaseTransitions
      */
     protected function executeDatabaseTransitionFromString(string $fromState, string|State $toState, string $field, array $arguments): static
     {
-        $toStateClass = is_string($toState) ? $toState : get_class($toState);
+        // One transaction: a move refused at the last step (see `executeTheTransition`) leaves
+        // nothing behind, not even the data it carried.
+        return DB::transaction(function () use ($fromState, $toState, $field, $arguments): static {
+            $toStateClass = is_string($toState) ? $toState : get_class($toState);
 
-        // Check if transition is allowed
-        if (! $this->canTransitionToFromDatabaseString($fromState, $toState, $field)) {
-            throw TransitionNotFound::make(
-                $fromState,
-                $toStateClass,
-                static::class
-            );
-        }
+            // Check if transition is allowed
+            if (! $this->canTransitionToFromDatabaseString($fromState, $toState, $field)) {
+                throw TransitionNotFound::make(
+                    $fromState,
+                    $toStateClass,
+                    static::class
+                );
+            }
 
-        // Apply transition data first (before changing state)
-        if (! empty($arguments) && is_array($arguments[0] ?? null)) {
-            $this->applyTransitionDataFromString($fromState, $toState, $arguments[0], $field);
-            // Save the model to persist transition data
-            $this->save();
-        }
+            // Apply transition data first (before changing state)
+            if (! empty($arguments) && is_array($arguments[0] ?? null)) {
+                $this->applyTransitionDataFromString($fromState, $toState, $arguments[0], $field);
+                // Save the model to persist transition data
+                $this->save();
+            }
 
-        // Execute the transition
-        return $this->executeTheTransition($toState, $field, $toStateClass, $fromState);
+            // Execute the transition
+            return $this->executeTheTransition($toState, $field, $toStateClass, $fromState);
+        });
     }
 
     /**
@@ -309,26 +314,30 @@ trait HasDatabaseTransitions
      */
     protected function executeDatabaseTransition(State $fromState, string|State $toState, string $field, array $arguments): static
     {
-        $toStateClass = is_string($toState) ? $toState : get_class($toState);
+        // One transaction: a move refused at the last step (see `executeTheTransition`) leaves
+        // nothing behind, not even the data it carried.
+        return DB::transaction(function () use ($fromState, $toState, $field, $arguments): static {
+            $toStateClass = is_string($toState) ? $toState : get_class($toState);
 
-        // Check if transition is allowed
-        if (! $this->canTransitionToFromDatabase($fromState, $toState, $field)) {
-            throw TransitionNotFound::make(
-                get_class($fromState),
-                $toStateClass,
-                static::class
-            );
-        }
+            // Check if transition is allowed
+            if (! $this->canTransitionToFromDatabase($fromState, $toState, $field)) {
+                throw TransitionNotFound::make(
+                    get_class($fromState),
+                    $toStateClass,
+                    static::class
+                );
+            }
 
-        // Apply transition data first (before changing state)
-        if (! empty($arguments) && is_array($arguments[0] ?? null)) {
-            $this->applyTransitionData($fromState, $toState, $arguments[0], $field);
-            // Save the model to persist transition data
-            $this->save();
-        }
+            // Apply transition data first (before changing state)
+            if (! empty($arguments) && is_array($arguments[0] ?? null)) {
+                $this->applyTransitionData($fromState, $toState, $arguments[0], $field);
+                // Save the model to persist transition data
+                $this->save();
+            }
 
-        // Execute the transition
-        return $this->executeTheTransition($toState, $field, $toStateClass, $fromState);
+            // Execute the transition
+            return $this->executeTheTransition($toState, $field, $toStateClass, $fromState);
+        });
     }
 
     /**
@@ -421,10 +430,19 @@ trait HasDatabaseTransitions
     protected function executeTheTransition(State|string $toState, string $field, string $toStateClass, string $fromState): static
     {
         if (is_string($toState)) {
-            // Database-only state: update directly in database to bypass all casts/accessors
-            DB::table($this->getTable())
+            // Database-only state: update directly in database to bypass all casts/accessors.
+            // Only where the state is still the one this copy read: a copy read before another
+            // move would otherwise make the move twice, or from a state the record left.
+            $expected = $this->getRawOriginal($field);
+
+            $updated = DB::table($this->getTable())
                 ->where($this->getKeyName(), $this->getKey())
+                ->where($field, $expected)
                 ->update([$field => $toState]);
+
+            if ($updated === 0) {
+                throw new StaleStateException(static::class, $this->getKey(), (string) $expected, $toState);
+            }
 
             // Update the model's attributes to reflect the change
             $this->attributes[$field] = $toState;
@@ -432,6 +450,9 @@ trait HasDatabaseTransitions
             if (isset($this->classCastCache[$field])) {
                 unset($this->classCastCache[$field]);
             }
+            // Only now, with the cast cache cleared (it would write the old state back): the
+            // stored state is this one, and the next move of this same copy starts from it.
+            $this->syncOriginalAttribute($field);
         } else {
             // PHP State class: instantiate it
             $this->{$field} = new $toStateClass($this);

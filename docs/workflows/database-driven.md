@@ -100,6 +100,23 @@ $order = Order::create([
 
 The initial state is determined by the `WorkflowState` with `is_initial = true` for the model's workflow. If the state field already has a value (e.g. set by a factory or seeder), the automatic assignment is skipped.
 
+## Two Copies of the Same Record
+
+A request holds the record as it read it. When two requests move the same record at once (a double click, two operators), both may believe it is still in the state they read. A database-only state is therefore written only where it is still the one the copy read: the second move is refused with a `StaleStateException`, inside a transaction, so the data it carried is not written either.
+
+```php
+use RoBYCoNTe\FilamentFlow\Exceptions\StaleStateException;
+
+try {
+    $order->transitionTo('processing');
+} catch (StaleStateException $e) {
+    // Another request moved the order first: read it again and decide from where it is.
+    $order->refresh();
+}
+```
+
+To serialize the moves rather than refuse the late one, lock the row before moving it (`Order::query()->whereKey($order->getKey())->lockForUpdate()->first()` inside a transaction, then `$order->refresh()`): the second request waits for the first and starts from the state it left. A move that stays in its state (`pending` → `pending`) is never taken for a stale one.
+
 ## Querying Available Transitions
 
 Use these methods to discover what the current user can do from the record's current state:

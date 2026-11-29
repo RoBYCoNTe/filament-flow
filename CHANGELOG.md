@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-11-29
+
+### Fixed
+- A copy of a record read before another move can no longer move it again: a database-only state is
+  written only where it is still the one the copy read (`UPDATE … WHERE state = <read>`), otherwise the
+  move is refused with the new `StaleStateException`. Two requests that moved the same record at once
+  (a double click, two operators) used to run the move — and its side effects — twice. See
+  [Two Copies of the Same Record](docs/workflows/database-driven.md#two-copies-of-the-same-record).
+- A database transition runs in one transaction: a move refused at the last step leaves nothing behind,
+  not even the transition data it had already saved.
+- After a database-only move the record remembers the new state as the stored one, so a second move of
+  the same instance starts from it.
+
 ## [0.9.0] - 2026-11-28
 
 ### Added
