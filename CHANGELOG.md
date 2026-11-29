@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-29
+
+### Added
+- Required side effects: a custom class that implements the new marker interface `RequiredSideEffect` fails
+  the transition when it fails, with a `SideEffectFailedException` (the failure of the effect is its previous
+  exception), and the record stays where it was — state, history and the effects already applied are taken
+  back with the transaction. The built-in `create_child_application` is required too. A host that extends
+  `SideEffectExecutor` decides for its own types in `isRequired()`. See
+  [Required Side Effects](docs/workflows/side-effects.md#required-side-effects).
+
+### Changed
+- A required side effect that fails is no longer reported and skipped: the transition fails. Every other
+  effect behaves as before (reported, and the next one runs).
+- When a database transition reached through the fallback of a Spatie transition is refused
+  (`SideEffectFailedException`, `StaleStateException`), that refusal is thrown, not the exception of Spatie.
+
 ## [0.9.1] - 2026-11-29
 
 ### Fixed

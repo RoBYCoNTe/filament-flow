@@ -10,6 +10,7 @@ use RoBYCoNTe\FilamentFlow\Events\StateEntered;
 use RoBYCoNTe\FilamentFlow\Events\StateExited;
 use RoBYCoNTe\FilamentFlow\Events\TransitionCompleted;
 use RoBYCoNTe\FilamentFlow\Exceptions\InvalidStateException;
+use RoBYCoNTe\FilamentFlow\Exceptions\SideEffectFailedException;
 use RoBYCoNTe\FilamentFlow\Exceptions\StaleStateException;
 use RoBYCoNTe\FilamentFlow\Exceptions\UnauthorizedTransitionException;
 use RoBYCoNTe\FilamentFlow\Models\Workflow;
@@ -261,6 +262,10 @@ trait HasDatabaseTransitions
             if (config('filament-flow.enabled', true)) {
                 try {
                     return $this->executeDatabaseTransition($currentState, $state, $field, $arguments);
+                } catch (SideEffectFailedException|StaleStateException $refused) {
+                    // The database transition was found and refused: that is the answer, not the
+                    // exception of Spatie.
+                    throw $refused;
                 } catch (Throwable) {
                     // If database transition also fails, re-throw the original Spatie exception
                     throw $e;
@@ -480,6 +485,10 @@ trait HasDatabaseTransitions
         if ($transitionConfig) {
             try {
                 app(SideEffectExecutor::class)->execute($this, $transitionConfig);
+            } catch (SideEffectFailedException $failed) {
+                // A required effect failed: so does the transition (the transaction around it
+                // takes back the state, the history and the effects already applied).
+                throw $failed;
             } catch (Throwable $e) {
                 report($e);
             }

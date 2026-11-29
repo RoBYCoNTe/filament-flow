@@ -8,7 +8,7 @@ Side effects run for both state-changing transitions and in-state actions.
 
 After the state is updated and the transition is logged, `SideEffectExecutor` loads all active side effects for the transition (ordered by `sort_order`) and applies them to the model. If any side effect modifies the model, the changes are persisted using `saveQuietly()` to avoid triggering model observers.
 
-Individual side effect errors are reported and do not abort the remaining side effects or the transition itself.
+Individual side effect errors are reported and do not abort the remaining side effects or the transition itself — unless the effect is [required](#required-side-effects).
 
 ## Effect Types
 
@@ -90,6 +90,37 @@ class NotifySlack
 ```
 
 > The `custom_class` effect does not call `saveQuietly()` automatically. If your class modifies the model, call `$model->saveQuietly()` inside `execute()`.
+
+## Required Side Effects
+
+Some effects are the reason of the transition: a protocol number for a submission, the copy of the record into a child. A transition that goes on without them leaves a record that looks moved and is not. Such an effect implements the marker interface `RequiredSideEffect`:
+
+```php
+use Illuminate\Database\Eloquent\Model;
+use RoBYCoNTe\FilamentFlow\Contracts\RequiredSideEffect;
+
+class AssignProtocol implements RequiredSideEffect
+{
+    public function execute(Model $model): void
+    {
+        $model->protocol_number = app(ProtocolService::class)->assign($model);
+    }
+}
+```
+
+When a required effect throws, the transition throws a `SideEffectFailedException` (the failure of the effect is its previous exception) and the record stays where it was: the database transition runs in one transaction, so the state, the row of history and the effects already applied are taken back. Any other effect that fails is reported and the transition goes on, as before. The built-in `create_child_application` effect is required; a host that extends `SideEffectExecutor` decides for its own types in `isRequired()`.
+
+```php
+use RoBYCoNTe\FilamentFlow\Exceptions\SideEffectFailedException;
+
+try {
+    $order->transitionTo('submitted');
+} catch (SideEffectFailedException $e) {
+    // $e->effect names the effect; $e->getPrevious() is why it failed.
+}
+```
+
+Put the effect that talks to an outside service last: what follows it can still fail and take the transaction back, but not what the service already did.
 
 ## Multiple Side Effects per Transition
 
