@@ -2,6 +2,7 @@
 
 namespace RoBYCoNTe\FilamentFlow\Tests\Feature\DatabaseFirst;
 
+use RoBYCoNTe\FilamentFlow\Definition\Transition;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowStateTransition;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowTransition;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowTransitionSideEffect;
@@ -69,6 +70,37 @@ class TransitionSnapshotTest extends TestCase
         $order->executeAction('annotate');
 
         $this->assertSame('Annotated', $this->snapshotOf($order, 'after')['notes'] ?? null);
+    }
+
+    public function test_a_transition_without_snapshots_keeps_its_row_and_its_changes_only(): void
+    {
+        $workflow = $this->createTestWorkflow();
+        $pending = $this->createWorkflowState($workflow, ['name' => 'pending']);
+        $this->createWorkflowTransition($workflow, $pending, $pending, [
+            'name' => 'save_draft',
+            'metadata' => Transition::make('save_draft', 'pending', 'pending')->withoutSnapshots()->toArray()['metadata'],
+        ]);
+
+        $order = $this->createOrder(['state' => 'pending', 'form_data' => ['amount' => 100]]);
+        $order->forceFill(['form_data' => ['amount' => 200]])->save();
+
+        $order->withFieldValuesBefore(['form_data' => ['amount' => 100]])->transitionTo('pending');
+        $order->refreshTransitionSnapshot();
+
+        $history = WorkflowStateTransition::query()->where('transitionable_id', $order->getKey())->sole();
+
+        $this->assertFalse((bool) $history->has_snapshot);
+        $this->assertSame(0, WorkflowTransitionSnapshot::query()->count(), 'No picture, not even after a refresh.');
+        $this->assertNotEmpty($history->metadata?->field_changes, 'What changed is still told.');
+    }
+
+    public function test_a_transition_says_it_keeps_no_snapshots(): void
+    {
+        $transition = Transition::make('save_draft', 'draft', 'draft');
+
+        $this->assertTrue($transition->keepsSnapshots());
+        $this->assertFalse($transition->withoutSnapshots()->keepsSnapshots());
+        $this->assertFalse($transition->toArray()['metadata']['snapshots']);
     }
 
     public function test_refreshing_with_no_move_behind_does_nothing(): void

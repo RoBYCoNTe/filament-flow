@@ -288,6 +288,23 @@ final class Transition
         return (bool) ($this->metadata['leaves_message'] ?? false);
     }
 
+    /**
+     * The transition keeps no snapshots of the record: its row of history, who moved it and what
+     * changed (the field changes) are written as always, but not the two full pictures. Meant for a
+     * move that runs often and stays where it is — saving a draft — whose «before» is the «after» of
+     * the previous one, and whose pictures would make the history grow faster than the records.
+     */
+    public function withoutSnapshots(): self
+    {
+        return $this->withMetadata('snapshots', false);
+    }
+
+    /** Whether the history of this transition keeps the snapshots of the record (the default). */
+    public function keepsSnapshots(): bool
+    {
+        return ($this->metadata['snapshots'] ?? true) !== false;
+    }
+
     private function withMetadata(string $key, mixed $value): self
     {
         $this->metadata[$key] = $value;

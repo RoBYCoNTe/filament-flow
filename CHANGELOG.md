@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-11-30
+
+### Added
+- `Transition::withoutSnapshots()` (and `keepsSnapshots()`): the history of that transition keeps its row
+  and its field changes, but not the «before» and «after» snapshots of the record — for a move that runs
+  often and stays where it is, such as saving a draft. Stored as `metadata.snapshots = false`; every other
+  transition keeps its snapshots as before. See [configuration](docs/reference/configuration.md).
+
 ## [0.12.0] - 2026-11-30
 
 ### Added

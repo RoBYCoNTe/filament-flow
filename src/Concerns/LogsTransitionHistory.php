@@ -95,7 +95,8 @@ trait LogsTransitionHistory
             $fieldChanges = $this->resolveFieldChanges($field);
             $requestScope = $this->requestScopeEntry($transitionConfig);
             $hasMetadata = ! empty($this->pendingTransitionData) || ! empty($fieldChanges) || $requestScope !== null;
-            $hasSnapshot = true; // Always capture snapshots for audit trail
+            // The snapshots are kept unless the transition says otherwise (Transition::withoutSnapshots()).
+            $hasSnapshot = (($transitionConfig?->metadata ?? [])['snapshots'] ?? true) !== false;
 
             // Create transition history record
             // For Code-First: workflow_id, transition_id will be null

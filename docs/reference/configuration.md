@@ -183,6 +183,16 @@ $application->refreshTransitionSnapshot();
 Without a transition behind it, `refreshTransitionSnapshot()` does nothing; a picture that cannot
 be written fails with a `TransitionHistoryFailedException`, like the history it belongs to.
 
+A transition that runs often and stays where it is — saving a draft — can keep no snapshots: its
+row of history and its field changes are written as always, but not the two full pictures, whose
+«before» would be the «after» of the previous save.
+
+```php
+Transition::make('save_draft', 'draft', 'draft')->withoutSnapshots();
+```
+
+The row is written with `has_snapshot = false`, and `refreshTransitionSnapshot()` does nothing for it.
+
 ## Form Builder Configuration
 
 ```php
