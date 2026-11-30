@@ -117,6 +117,21 @@ try {
 
 To serialize the moves rather than refuse the late one, lock the row before moving it (`Order::query()->whereKey($order->getKey())->lockForUpdate()->first()` inside a transaction, then `$order->refresh()`): the second request waits for the first and starts from the state it left. A move that stays in its state (`pending` → `pending`) is never taken for a stale one.
 
+## A Move Without History
+
+A move nobody can trace did not happen. When the history of a transition cannot be written — its row in `workflow_state_transitions`, its metadata or its snapshots — the transition fails with a `TransitionHistoryFailedException` (the failure of the write is its previous exception), and the transaction around it takes back the state, the history already written and the data of the move. This holds for database transitions, for Spatie transitions and for in-state actions alike.
+
+```php
+use RoBYCoNTe\FilamentFlow\Exceptions\TransitionHistoryFailedException;
+
+try {
+    $order->transitionTo('processing');
+} catch (TransitionHistoryFailedException $e) {
+    // $e->from, $e->to: the move that was refused. The order is still where it was.
+    report($e);
+}
+```
+
 ## Querying Available Transitions
 
 Use these methods to discover what the current user can do from the record's current state:

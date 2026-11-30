@@ -4,6 +4,7 @@ namespace RoBYCoNTe\FilamentFlow\Concerns;
 
 use Exception;
 use Illuminate\Support\Facades\Auth;
+use RoBYCoNTe\FilamentFlow\Exceptions\TransitionHistoryFailedException;
 use RoBYCoNTe\FilamentFlow\Models\Workflow;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowStateTransition;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowTransition;
@@ -12,6 +13,7 @@ use RoBYCoNTe\FilamentFlow\Models\WorkflowTransitionSnapshot;
 use RoBYCoNTe\FilamentFlow\Support\FieldChanges;
 use RoBYCoNTe\FilamentFlow\Support\RequestScopeRecorder;
 use Spatie\ModelStates\State;
+use Throwable;
 
 /**
  * Transition history of a model: the state transition row (with its snapshot and
@@ -148,9 +150,14 @@ trait LogsTransitionHistory
 
             // Clear pending transition data after logging
             $this->clearPendingTransitionData();
-        } catch (Exception $e) {
-            // Log but don't fail if logging fails
-            report($e);
+        } catch (Throwable $e) {
+            // A move nobody can trace did not happen: the transition fails with its history, and
+            // the transaction around it takes back what was already written.
+            throw new TransitionHistoryFailedException(
+                is_string($fromState) ? $fromState : get_class($fromState),
+                is_string($toState) ? $toState : get_class($toState),
+                $e,
+            );
         }
     }
 

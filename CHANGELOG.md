@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-11-30
+
+### Changed
+- A transition whose history cannot be written (the row, its metadata or its snapshots) fails with a
+  `TransitionHistoryFailedException` instead of being reported and carried out with no trace; the record
+  stays where it was. See [A Move Without History](docs/workflows/database-driven.md#a-move-without-history).
+- A Spatie transition and its history run in one transaction, and so do the data, the history and the
+  side effects of an in-state action: a failure leaves nothing of the move behind (an in-state action whose
+  required side effect fails is taken back too).
+
 ## [0.10.0] - 2026-11-29
 
 ### Added

@@ -6,6 +6,7 @@ use Exception;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use RoBYCoNTe\FilamentFlow\Events\TransitionCompleted;
 use RoBYCoNTe\FilamentFlow\Exceptions\ActionNotFoundException;
 use RoBYCoNTe\FilamentFlow\Exceptions\ConditionNotMetException;
@@ -105,18 +106,23 @@ trait ResolvesWorkflowActions
         // may record data, so the rules of the current state apply here too.
         $this->validateTransitionPayload($currentStateClass, $this->pendingTransitionData ?? []);
 
-        // Apply transition data if fields are configured
-        if (! empty($data) && $transition->fields()->exists()) {
-            $service = app(TransitionFormService::class);
-            $service->applyTransitionDataToModel($this, $transition, $data);
-            $this->save();
-        }
+        // The data, the history and the effects of the action go together, or none of them stays:
+        // an action whose history cannot be written, or whose required effect fails, leaves
+        // nothing behind.
+        DB::transaction(function () use ($data, $transition, $currentStateClass, $field): void {
+            // Apply transition data if fields are configured
+            if (! empty($data) && $transition->fields()->exists()) {
+                $service = app(TransitionFormService::class);
+                $service->applyTransitionDataToModel($this, $transition, $data);
+                $this->save();
+            }
 
-        // Log the action (from and to are the same state)
-        $this->logTransition($currentStateClass, $currentStateClass, $field, $transition);
+            // Log the action (from and to are the same state)
+            $this->logTransition($currentStateClass, $currentStateClass, $field, $transition);
 
-        // Execute side effects
-        app(SideEffectExecutor::class)->execute($this, $transition);
+            // Execute side effects
+            app(SideEffectExecutor::class)->execute($this, $transition);
+        });
 
         // Trigger notifications
         $this->triggerTransitionNotifications($currentStateClass, $currentStateClass);

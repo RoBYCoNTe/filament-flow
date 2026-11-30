@@ -12,6 +12,7 @@ use RoBYCoNTe\FilamentFlow\Events\TransitionCompleted;
 use RoBYCoNTe\FilamentFlow\Exceptions\InvalidStateException;
 use RoBYCoNTe\FilamentFlow\Exceptions\SideEffectFailedException;
 use RoBYCoNTe\FilamentFlow\Exceptions\StaleStateException;
+use RoBYCoNTe\FilamentFlow\Exceptions\TransitionHistoryFailedException;
 use RoBYCoNTe\FilamentFlow\Exceptions\UnauthorizedTransitionException;
 use RoBYCoNTe\FilamentFlow\Models\Workflow;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowStateTransition;
@@ -239,10 +240,12 @@ trait HasDatabaseTransitions
         // Try Spatie's normal transition first
         try {
             $previousState = $currentState;
-            $currentState->transitionTo($state, ...$arguments);
 
-            // Log the Spatie transition
-            $this->logTransition($previousState, $state, $field);
+            // The move and its history go together, or neither stays.
+            DB::transaction(function () use ($currentState, $previousState, $state, $field, $arguments): void {
+                $currentState->transitionTo($state, ...$arguments);
+                $this->logTransition($previousState, $state, $field);
+            });
 
             // Trigger notifications for Spatie transition
             $this->triggerTransitionNotifications($previousState, $state);
@@ -257,12 +260,15 @@ trait HasDatabaseTransitions
             TransitionCompleted::dispatch($this, $fromStateClass, $toStateClass, $eventUser, $this->pendingTransitionData ?? []);
 
             return $this;
+        } catch (TransitionHistoryFailedException $e) {
+            // Spatie found the move and it was taken back: there is no other transition to try.
+            throw $e;
         } catch (Throwable $e) {
             // If Spatie transition not found, try database transition as fallback
             if (config('filament-flow.enabled', true)) {
                 try {
                     return $this->executeDatabaseTransition($currentState, $state, $field, $arguments);
-                } catch (SideEffectFailedException|StaleStateException $refused) {
+                } catch (SideEffectFailedException|StaleStateException|TransitionHistoryFailedException $refused) {
                     // The database transition was found and refused: that is the answer, not the
                     // exception of Spatie.
                     throw $refused;
