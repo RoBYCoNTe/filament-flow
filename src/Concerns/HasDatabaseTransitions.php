@@ -500,6 +500,9 @@ trait HasDatabaseTransitions
             }
         }
 
+        // The «after» picture holds what the side effects wrote.
+        $this->refreshTransitionSnapshot();
+
         // Trigger notifications if enabled
         $this->triggerTransitionNotifications($fromState, $toState);
 

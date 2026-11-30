@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-11-30
+
+### Added
+- `refreshTransitionSnapshot()`: takes the «after» snapshot of the last transition again from the record
+  as it is now, for a host that writes the values of the move after the transition. See
+  [configuration](docs/reference/configuration.md).
+
+### Fixed
+- The «after» snapshot of a transition (and of an in-state action) is taken again once the side effects
+  have run: it used to miss what they wrote.
+- The «before» snapshot uses the values handed over with `withFieldValuesBefore()` instead of the ones the
+  host had already saved.
+
 ## [0.11.0] - 2026-11-30
 
 ### Changed

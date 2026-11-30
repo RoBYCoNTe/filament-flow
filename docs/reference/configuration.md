@@ -167,7 +167,21 @@ $application->transitionTo($state, $state);
 ```
 
 The values are consumed by the next logged transition, and forgotten with the rest of the
-transition state.
+transition state. They also stand in for the saved ones in the «before» snapshot of the row, so the
+snapshot shows the record as it was, not as the host had just saved it.
+
+The «after» snapshot is taken again once the side effects have run, so it holds what they wrote
+(a protocol number, a date). A host that writes the values of the move *after* the transition
+takes the picture again once it has written:
+
+```php
+$application->transitionTo($state, $payload);
+$application->forceFill(['form_data' => $written])->save();
+$application->refreshTransitionSnapshot();
+```
+
+Without a transition behind it, `refreshTransitionSnapshot()` does nothing; a picture that cannot
+be written fails with a `TransitionHistoryFailedException`, like the history it belongs to.
 
 ## Form Builder Configuration
 

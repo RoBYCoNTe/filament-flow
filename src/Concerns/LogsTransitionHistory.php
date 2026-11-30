@@ -137,10 +137,12 @@ trait LogsTransitionHistory
                     WorkflowTransitionSnapshot::create([
                         'transition_history_id' => $historyRecord->id,
                         'snapshot_type' => 'before',
-                        'record_data' => $this->preTransitionSnapshot,
+                        'record_data' => $this->recordBeforeTheTransition(),
                     ]);
                 }
 
+                // A first picture: it is taken again once the side effects have run, see
+                // refreshTransitionSnapshot().
                 WorkflowTransitionSnapshot::create([
                     'transition_history_id' => $historyRecord->id,
                     'snapshot_type' => 'after',
@@ -158,6 +160,55 @@ trait LogsTransitionHistory
                 is_string($toState) ? $toState : get_class($toState),
                 $e,
             );
+        }
+    }
+
+    /**
+     * The record as it was before the transition: the snapshot taken as it began, with the values
+     * the host handed over through withFieldValuesBefore() in place of the ones it had already
+     * saved itself. They are stored the way the snapshot stores the column (a JSON column as JSON).
+     *
+     * @return array<string, mixed>
+     */
+    protected function recordBeforeTheTransition(): array
+    {
+        $record = (array) $this->preTransitionSnapshot;
+
+        foreach ($this->fieldValuesBefore as $attribute => $value) {
+            $record[$attribute] = is_array($value) && is_string($record[$attribute] ?? null)
+                ? json_encode($value)
+                : $value;
+        }
+
+        return $record;
+    }
+
+    /**
+     * Take the «after» picture of the last transition again, from the record as it is now.
+     *
+     * The history is written before the side effects run, and a host may write the values of the
+     * move once the transition is done: the first picture would miss both. The engine calls this
+     * after the side effects; a host that writes afterwards calls it once it has written. Without a
+     * transition behind it, it does nothing. A picture that cannot be written fails like the history
+     * it belongs to.
+     *
+     * @throws TransitionHistoryFailedException
+     */
+    public function refreshTransitionSnapshot(): void
+    {
+        $history = $this->lastTransitionHistory;
+
+        if ($history === null || ! $history->getAttribute('has_snapshot')) {
+            return;
+        }
+
+        try {
+            WorkflowTransitionSnapshot::query()->updateOrCreate(
+                ['transition_history_id' => $history->getKey(), 'snapshot_type' => 'after'],
+                ['record_data' => $this->getAttributes()],
+            );
+        } catch (Throwable $e) {
+            throw new TransitionHistoryFailedException((string) $history->getAttribute('from_state'), (string) $history->getAttribute('to_state'), $e);
         }
     }
 
