@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-05
+
+### Changed
+- A list reads the states, the transitions, their permissions and the transitions out of a state once per
+  request instead of once per row, through the scoped `Memo`. The entries are emptied when the model they
+  depend on is saved, deleted or restored, so a change made in the same request is seen at once.
+- The questions about who holds a record (`isAssignedTo()`, `hasAccessOverride()`, `hasAccessDenial()`,
+  `getAssignmentTypesForUser()`) are answered from one read of the record's assignments per request. The
+  commands that write in bulk (`unassignFrom()`, `reassign()`, `syncAssignments()`, `clearAssignments()`,
+  `updateAccessOverrides()`) forget it, and so does the removal in `AssignmentManager`.
+- `filament-flow.memo.enabled` set to `false` turns all of this off.
+
+### Deprecated
+- `WorkflowStateMemoryCache`: a static array that was never emptied; use `Support\Memo`.
+
 ## [0.13.0] - 2026-11-30
 
 ### Added

@@ -22,9 +22,11 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use RoBYCoNTe\FilamentFlow\Contracts\AccessControlGate;
+use RoBYCoNTe\FilamentFlow\Models\WorkflowAssignment;
 use RoBYCoNTe\FilamentFlow\Services\OwnershipTransfer;
 use RoBYCoNTe\FilamentFlow\Support\AccessGate;
 use RoBYCoNTe\FilamentFlow\Support\AssignmentTypeConfig;
+use RoBYCoNTe\FilamentFlow\Support\Memo;
 use RoBYCoNTe\FilamentFlow\Support\OwnershipHistory;
 use RoBYCoNTe\FilamentFlow\Support\RecordOwner;
 use RoBYCoNTe\FilamentFlow\Support\RoleLabel;
@@ -529,6 +531,7 @@ class AssignmentManager extends Component implements HasForms
         }
 
         $record->assignments()->where('id', $assignmentId)->delete();
+        Memo::instance()->invalidate(new WorkflowAssignment);
 
         Notification::make()
             ->title(__('filament-flow::messages.assignment_removed'))

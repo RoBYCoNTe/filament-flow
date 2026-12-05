@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Collection;
 use RoBYCoNTe\FilamentFlow\Events\WorkflowAssigned;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowAssignment;
+use RoBYCoNTe\FilamentFlow\Support\Memo;
 
 /**
  * Who holds a record: the assignments with the kind each one carries, and the questions and the
@@ -23,13 +24,51 @@ trait HasWorkflowAssignments
 
     public function isAssignedTo(int|Model $user, ?string $type = null): bool
     {
-        $query = $this->assignments()->where('user_id', $this->resolveUserId($user));
+        $userId = $this->resolveUserId($user);
 
-        if ($type !== null) {
-            $query->where('assignment_type', $type);
+        return $this->heldAssignments()->contains(
+            static fn (array $row): bool => $row['user_id'] === $userId
+                && ($type === null || $row['assignment_type'] === $type),
+        );
+    }
+
+    /**
+     * Every assignment of this record, read once per request: the questions asked for each row of a
+     * list ("is this person assigned?", "does an override grant or refuse it?") are answered from it.
+     * It is forgotten when an assignment is saved or deleted through its model, and by the commands
+     * of this trait that write in bulk, which the model does not see.
+     *
+     * @return Collection<int, array{user_id: int, assignment_type: string, override_view: ?bool, override_edit: ?bool, override_transition: ?bool}>
+     */
+    private function heldAssignments(): Collection
+    {
+        $read = fn (): Collection => $this->assignments()
+            ->get(['user_id', 'assignment_type', 'override_view', 'override_edit', 'override_transition'])
+            ->map(static fn (WorkflowAssignment $row): array => [
+                'user_id' => (int) $row->user_id,
+                'assignment_type' => (string) $row->assignment_type,
+                'override_view' => $row->override_view,
+                'override_edit' => $row->override_edit,
+                'override_transition' => $row->override_transition,
+            ]);
+
+        if (! $this->exists) {
+            return $read();
         }
 
-        return $query->exists();
+        return Memo::instance()->remember(
+            Memo::key('assignments-of', $this),
+            [WorkflowAssignment::class],
+            $read,
+        );
+    }
+
+    /** What the commands that write in bulk call, since the model does not tell the memory about them. */
+    private function afterBulkWrite(int $affected): int
+    {
+        Memo::instance()->invalidate(new WorkflowAssignment);
+
+        return $affected;
     }
 
     /**
@@ -69,7 +108,7 @@ trait HasWorkflowAssignments
             $query->where('assignment_type', $type);
         }
 
-        return $query->delete();
+        return $this->afterBulkWrite($query->delete());
     }
 
     public function getAssignedUsers(?array $types = null): Collection
@@ -117,7 +156,7 @@ trait HasWorkflowAssignments
             $query->where('assignment_type', $type);
         }
 
-        return $query->update(['user_id' => $this->resolveUserId($toUser)]);
+        return $this->afterBulkWrite($query->update(['user_id' => $this->resolveUserId($toUser)]));
     }
 
     public function syncAssignments(array $userIds, string $type = 'primary', ?Model $assignedBy = null): void
@@ -144,6 +183,7 @@ trait HasWorkflowAssignments
                 ->where('assignment_type', $type)
                 ->whereIn('user_id', $toRemove)
                 ->delete();
+            $this->afterBulkWrite(0);
         }
     }
 
@@ -155,15 +195,18 @@ trait HasWorkflowAssignments
             $query->where('assignment_type', $type);
         }
 
-        return $query->delete();
+        return $this->afterBulkWrite($query->delete());
     }
 
     public function getAssignmentTypesForUser(int|Model $user): array
     {
-        return $this->assignments()
-            ->where('user_id', $this->resolveUserId($user))
+        $userId = $this->resolveUserId($user);
+
+        return $this->heldAssignments()
+            ->filter(static fn (array $row): bool => $row['user_id'] === $userId)
             ->pluck('assignment_type')
-            ->toArray();
+            ->values()
+            ->all();
     }
 
     public function hasAssignmentType(int|Model $user, string $type): bool
@@ -255,19 +298,16 @@ trait HasWorkflowAssignments
             $query->where('assignment_type', $type);
         }
 
-        return $query->update([
+        return $this->afterBulkWrite($query->update([
             'override_view' => array_key_exists('view', $overrides) ? $overrides['view'] : null,
             'override_edit' => array_key_exists('edit', $overrides) ? $overrides['edit'] : null,
             'override_transition' => array_key_exists('transition', $overrides) ? $overrides['transition'] : null,
-        ]) > 0;
+        ])) > 0;
     }
 
     public function hasAccessOverride(int|Model $user, string $accessType): bool
     {
-        return $this->assignments()
-            ->where('user_id', $this->resolveUserId($user))
-            ->where('override_'.$accessType, true)
-            ->exists();
+        return $this->hasOverrideSetTo($user, $accessType, true);
     }
 
     /**
@@ -276,10 +316,17 @@ trait HasWorkflowAssignments
      */
     public function hasAccessDenial(int|Model $user, string $accessType): bool
     {
-        return $this->assignments()
-            ->where('user_id', $this->resolveUserId($user))
-            ->where('override_'.$accessType, false)
-            ->exists();
+        return $this->hasOverrideSetTo($user, $accessType, false);
+    }
+
+    private function hasOverrideSetTo(int|Model $user, string $accessType, bool $value): bool
+    {
+        $userId = $this->resolveUserId($user);
+
+        return $this->heldAssignments()->contains(
+            static fn (array $row): bool => $row['user_id'] === $userId
+                && ($row['override_'.$accessType] ?? null) === $value,
+        );
     }
 
     private function resolveUserId(int|Model $user): int
