@@ -5,10 +5,13 @@ namespace RoBYCoNTe\FilamentFlow\Services;
 use Illuminate\Database\Eloquent\Model;
 use RoBYCoNTe\FilamentFlow\Contracts\HasAccessRules;
 use RoBYCoNTe\FilamentFlow\Models\Workflow;
+use RoBYCoNTe\FilamentFlow\Models\WorkflowState;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowStateAccessRule;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowTransition;
+use RoBYCoNTe\FilamentFlow\Models\WorkflowTransitionPermission;
 use RoBYCoNTe\FilamentFlow\Support\AccessibleStates;
 use RoBYCoNTe\FilamentFlow\Support\AccessRuleEvaluator;
+use RoBYCoNTe\FilamentFlow\Support\Memo;
 use Spatie\ModelStates\State;
 use Spatie\ModelStates\StateConfig;
 
@@ -120,30 +123,38 @@ class WorkflowStateAccessService
 
         $stateValue = $state instanceof State ? get_class($state) : (string) $state;
 
-        // Find workflow states for current and target
-        $fromWorkflowState = $workflow->states()
-            ->where(fn ($q) => $q->where('class_name', $stateValue)->orWhere('name', $stateValue))
-            ->first();
+        // The two states, the step between them and what it asks are the same for every row of a list:
+        // worked out once for the request, and again as soon as one of them changes.
+        $lookup = Memo::instance()->remember(
+            Memo::key('state-access-transition', $workflow->id, $stateValue, $toState),
+            [WorkflowState::class, WorkflowTransition::class, WorkflowTransitionPermission::class],
+            static function () use ($workflow, $stateValue, $toState): ?array {
+                $fromWorkflowState = $workflow->states()
+                    ->where(fn ($q) => $q->where('class_name', $stateValue)->orWhere('name', $stateValue))
+                    ->first();
 
-        $toWorkflowState = $workflow->states()
-            ->where(fn ($q) => $q->where('class_name', $toState)->orWhere('name', $toState))
-            ->first();
+                $toWorkflowState = $workflow->states()
+                    ->where(fn ($q) => $q->where('class_name', $toState)->orWhere('name', $toState))
+                    ->first();
 
-        if (! $fromWorkflowState || ! $toWorkflowState) {
+                if (! $fromWorkflowState || ! $toWorkflowState) {
+                    return null;
+                }
+
+                $transition = WorkflowTransition::where('workflow_id', $workflow->id)
+                    ->where('from_state_id', $fromWorkflowState->id)
+                    ->where('to_state_id', $toWorkflowState->id)
+                    ->first();
+
+                return $transition ? ['permissions' => $transition->permissions()->get()] : null;
+            },
+        );
+
+        if ($lookup === null) {
             return true;
         }
 
-        // Find the specific transition
-        $transition = WorkflowTransition::where('workflow_id', $workflow->id)
-            ->where('from_state_id', $fromWorkflowState->id)
-            ->where('to_state_id', $toWorkflowState->id)
-            ->first();
-
-        if (! $transition) {
-            return true;
-        }
-
-        $permissions = $transition->permissions()->get();
+        $permissions = $lookup['permissions'];
 
         if ($permissions->isEmpty()) {
             return true;

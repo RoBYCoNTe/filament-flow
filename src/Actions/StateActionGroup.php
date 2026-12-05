@@ -14,6 +14,7 @@ use RoBYCoNTe\FilamentFlow\Models\WorkflowState;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowTransition;
 use RoBYCoNTe\FilamentFlow\Services\ConditionEvaluator;
 use RoBYCoNTe\FilamentFlow\Services\StateService;
+use RoBYCoNTe\FilamentFlow\Support\Memo;
 use Spatie\ModelStates\State;
 
 /**
@@ -89,26 +90,37 @@ class StateActionGroup extends ActionGroup
 
             $currentStateKey = is_string($currentState) ? $currentState : get_class($currentState);
 
-            $currentWorkflowState = WorkflowState::where('workflow_id', $workflow->id)
-                ->where(function ($query) use ($currentStateKey) {
-                    $query->where('class_name', $currentStateKey)
-                        ->orWhere('name', $currentStateKey);
-                })
-                ->first();
+            $currentWorkflowState = Memo::instance()->remember(
+                Memo::key('action-state', $workflow->id, $currentStateKey),
+                [WorkflowState::class],
+                static fn (): ?WorkflowState => WorkflowState::where('workflow_id', $workflow->id)
+                    ->where(function ($query) use ($currentStateKey) {
+                        $query->where('class_name', $currentStateKey)
+                            ->orWhere('name', $currentStateKey);
+                    })
+                    ->first(),
+            );
 
             $conditionEvaluator = app(ConditionEvaluator::class);
 
             // Get transitions (to_state_id is NOT null)
-            $transitions = WorkflowTransition::where('workflow_id', $workflow->id)
-                ->whereNotNull('to_state_id')
-                ->where(function ($query) use ($currentWorkflowState) {
-                    $query->whereNull('from_state_id');
-                    if ($currentWorkflowState) {
-                        $query->orWhere('from_state_id', $currentWorkflowState->id);
-                    }
-                })
-                ->with(['toState', 'fromState'])
-                ->get();
+            $currentStateId = $currentWorkflowState?->id;
+
+            // The same menu is drawn for every row in the same state: the steps are read once for the request.
+            $transitions = Memo::instance()->remember(
+                Memo::key('action-transitions', $workflow->id, $currentStateId),
+                [WorkflowState::class, WorkflowTransition::class],
+                static fn () => WorkflowTransition::where('workflow_id', $workflow->id)
+                    ->whereNotNull('to_state_id')
+                    ->where(function ($query) use ($currentStateId) {
+                        $query->whereNull('from_state_id');
+                        if ($currentStateId) {
+                            $query->orWhere('from_state_id', $currentStateId);
+                        }
+                    })
+                    ->with(['toState', 'fromState'])
+                    ->get(),
+            );
 
             foreach ($transitions as $transition) {
                 if (! $conditionEvaluator->evaluate($record, $transition->conditions)) {
@@ -136,15 +148,19 @@ class StateActionGroup extends ActionGroup
             }
 
             // Get actions (to_state_id is null = self-transitions)
-            $selfTransitions = WorkflowTransition::where('workflow_id', $workflow->id)
-                ->whereNull('to_state_id')
-                ->where(function ($query) use ($currentWorkflowState) {
-                    $query->whereNull('from_state_id');
-                    if ($currentWorkflowState) {
-                        $query->orWhere('from_state_id', $currentWorkflowState->id);
-                    }
-                })
-                ->get();
+            $selfTransitions = Memo::instance()->remember(
+                Memo::key('action-self-transitions', $workflow->id, $currentStateId),
+                [WorkflowTransition::class],
+                static fn () => WorkflowTransition::where('workflow_id', $workflow->id)
+                    ->whereNull('to_state_id')
+                    ->where(function ($query) use ($currentStateId) {
+                        $query->whereNull('from_state_id');
+                        if ($currentStateId) {
+                            $query->orWhere('from_state_id', $currentStateId);
+                        }
+                    })
+                    ->get(),
+            );
 
             if ($selfTransitions->isNotEmpty()) {
                 // Add divider between transitions and actions
@@ -221,12 +237,16 @@ class StateActionGroup extends ActionGroup
             }
 
             // Get the current state from workflow
-            $currentWorkflowState = WorkflowState::where('workflow_id', $workflow->id)
-                ->where(function ($query) use ($currentStateKey) {
-                    $query->where('class_name', $currentStateKey)
-                        ->orWhere('name', $currentStateKey);
-                })
-                ->first();
+            $currentWorkflowState = Memo::instance()->remember(
+                Memo::key('action-state', $workflow->id, $currentStateKey),
+                [WorkflowState::class],
+                static fn (): ?WorkflowState => WorkflowState::where('workflow_id', $workflow->id)
+                    ->where(function ($query) use ($currentStateKey) {
+                        $query->where('class_name', $currentStateKey)
+                            ->orWhere('name', $currentStateKey);
+                    })
+                    ->first(),
+            );
 
             if (! $currentWorkflowState) {
                 return $actions;

@@ -18,6 +18,7 @@ use RoBYCoNTe\FilamentFlow\Models\WorkflowTransition;
 use RoBYCoNTe\FilamentFlow\Services\ConditionEvaluator;
 use RoBYCoNTe\FilamentFlow\Services\SideEffectExecutor;
 use RoBYCoNTe\FilamentFlow\Services\TransitionFormService;
+use RoBYCoNTe\FilamentFlow\Support\Memo;
 use Spatie\ModelStates\State;
 use Throwable;
 
@@ -159,15 +160,22 @@ trait ResolvesWorkflowActions
         $fromWorkflowState = $this->getWorkflowState($workflow, $currentStateClass);
 
         // Find transitions: to_state_id is NOT null, from_state_id matches or is null (global)
-        return WorkflowTransition::where('workflow_id', $workflow->id)
-            ->whereNotNull('to_state_id')
-            ->where(function ($query) use ($fromWorkflowState) {
-                $query->whereNull('from_state_id');
-                if ($fromWorkflowState) {
-                    $query->orWhere('from_state_id', $fromWorkflowState->getAttribute('id'));
-                }
-            })
-            ->get()
+        $fromStateId = $fromWorkflowState?->getAttribute('id');
+
+        // The steps out of a state are the same for every row of a list: read once for the request.
+        return Memo::instance()->remember(
+            Memo::key('transitions-out-of', $workflow->id, $fromStateId),
+            [WorkflowTransition::class],
+            static fn () => WorkflowTransition::where('workflow_id', $workflow->id)
+                ->whereNotNull('to_state_id')
+                ->where(function ($query) use ($fromStateId) {
+                    $query->whereNull('from_state_id');
+                    if ($fromStateId) {
+                        $query->orWhere('from_state_id', $fromStateId);
+                    }
+                })
+                ->get(),
+        )
             ->filter(function (WorkflowTransition $transition) {
                 if (! $this->checkTransitionPermissions($transition)) {
                     return false;

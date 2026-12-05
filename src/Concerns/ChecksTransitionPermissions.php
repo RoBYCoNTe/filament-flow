@@ -8,8 +8,10 @@ use Illuminate\Support\Facades\Auth;
 use RoBYCoNTe\FilamentFlow\Exceptions\FormulaConditionFailedException;
 use RoBYCoNTe\FilamentFlow\Models\Workflow;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowTransition;
+use RoBYCoNTe\FilamentFlow\Models\WorkflowTransitionPermission;
 use RoBYCoNTe\FilamentFlow\Services\ConditionEvaluator;
 use RoBYCoNTe\FilamentFlow\Support\AccessRuleEvaluator;
+use RoBYCoNTe\FilamentFlow\Support\Memo;
 use Spatie\ModelStates\State;
 
 /**
@@ -156,7 +158,12 @@ trait ChecksTransitionPermissions
      */
     protected function checkTransitionPermissions(WorkflowTransition $transition): bool
     {
-        $permissions = $transition->permissions()->get();
+        // What a transition asks of the one who walks it does not change while a request draws a list.
+        $permissions = Memo::instance()->remember(
+            Memo::key('transition-permissions', $transition->getKey()),
+            [WorkflowTransitionPermission::class],
+            static fn () => $transition->permissions()->get(),
+        );
 
         if ($permissions->isEmpty()) {
             return true; // No permissions defined = allowed

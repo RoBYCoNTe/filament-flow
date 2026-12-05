@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use RoBYCoNTe\FilamentFlow\Models\Workflow;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowState;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowTransition;
-use RoBYCoNTe\FilamentFlow\Support\WorkflowStateMemoryCache;
+use RoBYCoNTe\FilamentFlow\Support\Memo;
 use Spatie\ModelStates\State;
 use Throwable;
 
@@ -80,20 +80,17 @@ trait ResolvesWorkflowStates
     {
         $workflowId = $workflow->getAttribute('id');
 
-        if (WorkflowStateMemoryCache::has($workflowId, $stateClass)) {
-            return WorkflowStateMemoryCache::get($workflowId, $stateClass);
-        }
-
-        $state = WorkflowState::where('workflow_id', $workflowId)
-            ->where(function ($query) use ($stateClass) {
-                $query->where('class_name', $stateClass)
-                    ->orWhere('name', $stateClass);
-            })
-            ->first();
-
-        WorkflowStateMemoryCache::set($workflowId, $stateClass, $state);
-
-        return $state;
+        // Asked again for every row of a list, and the answer is the same: worked out once for the request.
+        return Memo::instance()->remember(
+            Memo::key('workflow-state', $workflowId, $stateClass),
+            [WorkflowState::class],
+            static fn (): ?WorkflowState => WorkflowState::where('workflow_id', $workflowId)
+                ->where(function ($query) use ($stateClass) {
+                    $query->where('class_name', $stateClass)
+                        ->orWhere('name', $stateClass);
+                })
+                ->first(),
+        );
     }
 
     /**
@@ -105,27 +102,35 @@ trait ResolvesWorkflowStates
         $fromStateId = $fromWorkflowState?->getAttribute('id');
         $toStateId = $toWorkflowState?->getAttribute('id');
 
-        // First try specific transition (exact from → to)
-        if ($fromStateId && $toStateId) {
-            $transition = WorkflowTransition::where('workflow_id', $workflow->id)
-                ->where('from_state_id', $fromStateId)
-                ->where('to_state_id', $toStateId)
-                ->first();
+        // The same step is asked about for every row of a list: worked out once for the request, and again as
+        // soon as a transition changes.
+        return Memo::instance()->remember(
+            Memo::key('workflow-transition', $workflow->id, $fromStateId, $toStateId),
+            [WorkflowTransition::class],
+            static function () use ($workflow, $fromStateId, $toStateId): ?WorkflowTransition {
+                // First try specific transition (exact from → to)
+                if ($fromStateId && $toStateId) {
+                    $transition = WorkflowTransition::where('workflow_id', $workflow->id)
+                        ->where('from_state_id', $fromStateId)
+                        ->where('to_state_id', $toStateId)
+                        ->first();
 
-            if ($transition) {
-                return $transition;
-            }
-        }
+                    if ($transition) {
+                        return $transition;
+                    }
+                }
 
-        // Fallback: global transition (from_state_id null → to)
-        if ($toStateId) {
-            return WorkflowTransition::where('workflow_id', $workflow->id)
-                ->whereNull('from_state_id')
-                ->where('to_state_id', $toStateId)
-                ->first();
-        }
+                // Fallback: global transition (from_state_id null → to)
+                if ($toStateId) {
+                    return WorkflowTransition::where('workflow_id', $workflow->id)
+                        ->whereNull('from_state_id')
+                        ->where('to_state_id', $toStateId)
+                        ->first();
+                }
 
-        return null;
+                return null;
+            },
+        );
     }
 
     /**
