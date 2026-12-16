@@ -117,7 +117,81 @@ in-state action (no state change: `from()` and `to()` are `null`).
 | `sideEffect(SideEffect)` / `sideEffects(array)` | Side effects executed on transition |
 | `validationRule(ValidationRule)` / `validationRules(array)` | Validation rules |
 | `notification(Notification)` / `notifications(array)` | Notifications on `on_transition` |
+| `permission(TransitionPermission)` / `permissions(array)` | Who may walk the transition (see below) |
+| `field(TransitionField)` / `fields(array)` | Values the dialog asks for, and where they go (see below) |
 | `metadata(array)` | Arbitrary extra data |
+
+### Transition permissions
+
+The access rules of a state say who may move a record out of it at all;
+`TransitionPermission` narrows **one** transition further.
+
+```php
+use RoBYCoNTe\FilamentFlow\Definition\TransitionPermission;
+
+Transition::make('submit_for_review', 'in_progress', 'awaiting_approval')
+    ->permission(TransitionPermission::roles('Super Admin', 'Administrator'))
+    ->permission(TransitionPermission::assigned());
+
+Transition::make('bypass_to_completed', 'in_progress', 'completed')
+    ->permission(TransitionPermission::roles('Senior Collaborator', 'Reviewer'));
+```
+
+| Factory | `permission_type` | Holds when |
+|---|---|---|
+| `TransitionPermission::roles(...$roles)` | `role` | The user has one of the roles (through `state_access.role_resolver`) |
+| `TransitionPermission::assigned()` | `assignment` | The record is assigned to the user |
+
+Several permissions are **alternatives**: one is enough. `->requireAll()` on any of
+them turns the set into a conjunction: every permission must hold. A transition
+with no permission is left to the access rules of its state. A role name may not
+contain a comma: the roles of a permission are stored joined by commas.
+
+### Transition fields
+
+The validation rules of a transition already become the fields of its dialog, but
+such a field only **asks**: the value is checked and handed to the transition. A
+`TransitionField` also says how the value is filled in and where it goes.
+
+```php
+use RoBYCoNTe\FilamentFlow\Definition\TransitionField;
+
+Transition::make('assign', 'to_be_assigned', 'in_progress')
+    ->field(
+        TransitionField::assignee('assigned_user_ids')   // assignee control, assigns as `primary`
+            ->label('Collaborators')
+            ->required()
+            ->placeholder('Choose one or more collaborators…')
+    );
+
+Transition::make('request_rectifications', 'awaiting_approval', 'awaiting_rectifications')
+    ->field(TransitionField::make('transition_notes', 'textarea')->label('Notes')->required()->rows(4));
+```
+
+| Method | Effect |
+|---|---|
+| `TransitionField::make($name, $type = 'text')` | A control: `text`, `email`, `number`, `textarea`, `select`, `date`, `datetime`, `toggle`, `assignee` |
+| `TransitionField::assignee($name, $assignmentType = 'primary')` | The users to assign the record to |
+| `label()` · `required()` · `rules(array\|string)` | Label, required flag, extra validation of the control |
+| `config(array)` · `placeholder()` · `helperText()` · `rows()` · `options()` | Options of the control (`field_config`) |
+| `ignored()` | The value is written nowhere (the **default**) |
+| `mapTo(?string $attribute)` | Written on an attribute of the record (the field's name by default) |
+| `mapToRelationship(string $relationship)` | Associated through a `BelongsTo` relation |
+| `mapUsing(string $handlerClass)` | Handed to `handle(Model $record, string $field, mixed $value)` of a host class |
+| `assigns(string $assignmentType = 'primary')` | The assignments of that type are synced with the chosen user ids |
+
+The rows of the dialog are built by `TransitionFormFields`, which the applier and
+the planner share: first the fields the validation rules name, then the declared
+fields, then the reason when the transition requires one. A declared field with
+the name of a rule **replaces** the field that rule would make; the rule itself
+keeps being enforced by the validation engine. A transition may not declare the
+same field twice.
+
+Both the permissions and the fields are owned by the definition, as its side
+effects and rules are: applying it rewrites them, and the planner reports a
+transition whose permissions or dialog differ from the declaration as
+`updated_transition`. Both are exported only when declared, so the array of a
+workflow that uses neither is unchanged.
 
 ## Side effects
 

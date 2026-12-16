@@ -14,12 +14,15 @@ use RoBYCoNTe\FilamentFlow\Models\WorkflowStateAccessRule;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowStateField;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowStateFieldRole;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowTransition;
+use RoBYCoNTe\FilamentFlow\Models\WorkflowTransitionField;
+use RoBYCoNTe\FilamentFlow\Models\WorkflowTransitionPermission;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowTransitionSideEffect;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowTransitionValidationRule;
 
 /**
  * Stores a versioned snapshot of a workflow definition (states, transitions,
- * side effects, validation rules, state fields) and bumps the workflow version.
+ * side effects, validation rules, transition fields and permissions, state fields) and bumps the
+ * workflow version.
  */
 class WorkflowSnapshotService
 {
@@ -58,6 +61,16 @@ class WorkflowSnapshotService
         $validationRules = $transitionIds !== []
             ? WorkflowTransitionValidationRule::query()->whereIn('transition_id', $transitionIds)->get()
                 ->map(fn (WorkflowTransitionValidationRule $r): array => $r->getAttributes())->all()
+            : [];
+
+        $transitionFields = $transitionIds !== []
+            ? WorkflowTransitionField::query()->whereIn('transition_id', $transitionIds)->orderBy('id')->get()
+                ->map(fn (WorkflowTransitionField $f): array => $f->getAttributes())->all()
+            : [];
+
+        $transitionPermissions = $transitionIds !== []
+            ? WorkflowTransitionPermission::query()->whereIn('transition_id', $transitionIds)->orderBy('id')->get()
+                ->map(fn (WorkflowTransitionPermission $p): array => $p->getAttributes())->all()
             : [];
 
         $stateFields = $stateIds !== []
@@ -116,6 +129,8 @@ class WorkflowSnapshotService
                     'transitions' => $transitions,
                     'side_effects' => $sideEffects,
                     'validation_rules' => $validationRules,
+                    'transition_fields' => $transitionFields,
+                    'transition_permissions' => $transitionPermissions,
                     'state_fields' => $stateFields,
                     'state_field_roles' => $stateFieldRoles,
                     'access_rules' => $accessRules,

@@ -7,6 +7,7 @@ use RoBYCoNTe\FilamentFlow\Definition\Enums\MutationClass;
 use RoBYCoNTe\FilamentFlow\Definition\Notification;
 use RoBYCoNTe\FilamentFlow\Definition\State;
 use RoBYCoNTe\FilamentFlow\Definition\Transition;
+use RoBYCoNTe\FilamentFlow\Definition\TransitionFormFields;
 use RoBYCoNTe\FilamentFlow\Definition\WorkflowDefinition;
 use RoBYCoNTe\FilamentFlow\Models\Workflow;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowNotification;
@@ -16,6 +17,8 @@ use RoBYCoNTe\FilamentFlow\Models\WorkflowStateAccessRule;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowStateField;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowStateFieldRole;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowTransition;
+use RoBYCoNTe\FilamentFlow\Models\WorkflowTransitionField;
+use RoBYCoNTe\FilamentFlow\Models\WorkflowTransitionPermission;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowTransitionSideEffect;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowTransitionValidationRule;
 
@@ -286,6 +289,53 @@ trait DiffsWorkflowDefinition
         $desiredRules = array_map(fn ($r): array => $this->clean($r->toArray(), ['sort_order', 'field_type']), $transition->rules());
         usort($desiredRules, static fn ($a, $b) => $a['field_name'] <=> $b['field_name']);
 
-        return $this->encode($existingRules) !== $this->encode($desiredRules);
+        if ($this->encode($existingRules) !== $this->encode($desiredRules)) {
+            return true;
+        }
+
+        // The dialog, in the order it is drawn: the same rows the applier writes, so a field
+        // declared, moved or mapped elsewhere is a change, and a workflow just applied is not.
+        $existingFields = WorkflowTransitionField::query()
+            ->where('transition_id', $row->id)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (WorkflowTransitionField $f): array => $this->projectTransitionField($f->toArray()))
+            ->values()
+            ->all();
+
+        $desiredFields = array_map(
+            fn (array $f): array => $this->projectTransitionField($f),
+            TransitionFormFields::rows($transition),
+        );
+
+        if ($this->encode($existingFields) !== $this->encode($desiredFields)) {
+            return true;
+        }
+
+        // Who may walk it: the order of the permissions says nothing, so both sides are sorted.
+        $existingPermissions = WorkflowTransitionPermission::query()
+            ->where('transition_id', $row->id)
+            ->get()
+            ->map(fn (WorkflowTransitionPermission $p): array => $this->projectTransitionPermission($p->toArray()))
+            ->all();
+
+        $desiredPermissions = array_map(
+            fn ($p): array => $this->projectTransitionPermission($p->toArray()),
+            $transition->transitionPermissions(),
+        );
+
+        return $this->encode($this->sortPermissions($existingPermissions)) !== $this->encode($this->sortPermissions($desiredPermissions));
+    }
+
+    /**
+     * @param  list<array<string,mixed>>  $permissions
+     * @return list<array<string,mixed>>
+     */
+    private function sortPermissions(array $permissions): array
+    {
+        usort($permissions, fn (array $a, array $b): int => $this->encode([$a]) <=> $this->encode([$b]));
+
+        return $permissions;
     }
 }

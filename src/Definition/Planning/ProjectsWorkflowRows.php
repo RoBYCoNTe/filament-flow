@@ -95,6 +95,43 @@ trait ProjectsWorkflowRows
     }
 
     /**
+     * A field of the dialog of a transition, stored or declared, in comparable values: an empty
+     * JSON column and an empty list are the same thing written two ways.
+     *
+     * @param  array<string,mixed>  $field
+     * @return array<string,mixed>
+     */
+    private function projectTransitionField(array $field): array
+    {
+        return [
+            'field_name' => (string) $field['field_name'],
+            'field_type' => (string) $field['field_type'],
+            'label' => (string) $field['label'],
+            'model_attribute' => $field['model_attribute'] ?? null,
+            'mapping_type' => (string) ($field['mapping_type'] ?? 'direct'),
+            'mapping_config' => ($field['mapping_config'] ?? null) ?: null,
+            'is_required' => (bool) ($field['is_required'] ?? false),
+            'validation_rules' => ($field['validation_rules'] ?? null) ?: null,
+            'field_config' => ($field['field_config'] ?? null) ?: null,
+            'save_to_model' => (bool) ($field['save_to_model'] ?? false),
+        ];
+    }
+
+    /**
+     * @param  array<string,mixed>  $permission
+     * @return array<string,mixed>
+     */
+    private function projectTransitionPermission(array $permission): array
+    {
+        return [
+            'permission_type' => (string) $permission['permission_type'],
+            'permission_value' => $permission['permission_value'] ?? null,
+            'require_all' => (bool) ($permission['require_all'] ?? false),
+            'metadata' => ($permission['metadata'] ?? null) ?: null,
+        ];
+    }
+
+    /**
      * @param  array<string,mixed>  $row
      * @param  list<string>  $drop
      * @return array<string,mixed>

@@ -47,7 +47,7 @@ final class ValidationRule
     {
         return (new self((string) ($data['field_name'] ?? '')))
             ->rules($data['rules'] ?? [])
-            ->message((string) ($data['custom_message'] ?? ''))
+            ->message(isset($data['custom_message']) && $data['custom_message'] !== '' ? (string) $data['custom_message'] : null)
             ->sort((int) ($data['sort_order'] ?? 0))
             ->type((string) ($data['rule_type'] ?? self::TYPE_LARAVEL))
             ->when($data['condition'] ?? null)

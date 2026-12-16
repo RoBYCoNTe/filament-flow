@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-16
+
+A workflow declared in code can now say who may walk each transition and what its dialog asks for, including
+the people a move assigns the record to. The engine always supported both; the Definition SDK could not express
+them, and applying a definition wiped the fields it did not know of. Workflows that use neither are unchanged:
+their plan stays empty.
+
+### Added
+- `Transition::permission()` / `permissions()` with `TransitionPermission::roles(...)`, `::assigned()` and
+  `->requireAll()`: who may walk one transition, written to `workflow_transition_permissions`, the table the
+  run time already reads. See [Transition permissions](docs/workflows/definition-sdk.md#transition-permissions).
+- `Transition::field()` / `fields()` with `TransitionField`: a value the dialog asks for, its control and where
+  it goes — `ignored()` (the default), `mapTo()`, `mapToRelationship()`, `mapUsing()` or `assigns()`
+  (`TransitionField::assignee()` assigns the record to the chosen users). See
+  [Transition fields](docs/workflows/definition-sdk.md#transition-fields).
+- `TransitionFormFields`: the rows of the dialog of a transition, shared by the applier and the planner.
+- The revision snapshot keeps the fields and the permissions of the transitions too
+  (`transition_fields`, `transition_permissions`).
+
+### Changed
+- The permissions and the fields of a transition belong to its definition, as its side effects and rules do:
+  applying a definition rewrites them. A permission added by hand to a transition of a workflow declared in code
+  is removed by the next apply.
+- The planner compares the dialog and the permissions of a transition with the declaration: a transition whose
+  stored fields or permissions differ (rows written by hand, or by an applier older than the rows it would write
+  today) is planned as `updated_transition` (Safe), and the next apply writes it again. A workflow that uses
+  neither, and was written by the applier, plans no change.
+
+### Fixed
+- `ValidationRule::fromArray()` kept an absent message as an empty one, and a rule read back from an export
+  failed with an empty error instead of the default message.
+- `WorkflowDefinition::fromArray()` dropped the `validation_level` of the transitions: a transition without
+  validation came back validating everything.
+
 ## [0.14.0] - 2026-12-05
 
 ### Changed

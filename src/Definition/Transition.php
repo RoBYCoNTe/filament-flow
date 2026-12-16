@@ -11,6 +11,9 @@ use RoBYCoNTe\FilamentFlow\Definition\Enums\ValidationLevel;
  * (its side effects), and how it is presented (label, colour, confirmation, reason).
  *
  * A transition with no arrival state is an action that stays where it is.
+ *
+ * Who may walk it beyond the access rules of its state (`permission()`), and the values its
+ * dialog asks for beyond those its rules name (`field()`), are declared here too.
  */
 final class Transition
 {
@@ -33,6 +36,12 @@ final class Transition
 
     /** @var list<Notification> */
     private array $notifications = [];
+
+    /** @var list<TransitionField> */
+    private array $fields = [];
+
+    /** @var list<TransitionPermission> */
+    private array $permissions = [];
 
     /** @var array<string,mixed> */
     private array $metadata = [];
@@ -153,6 +162,44 @@ final class Transition
     public function notifications(array $notifications): self
     {
         $this->notifications = array_values($notifications);
+
+        return $this;
+    }
+
+    /**
+     * A value the dialog asks for, and where it goes once the transition runs.
+     */
+    public function field(TransitionField $field): self
+    {
+        $this->fields[] = $field;
+
+        return $this;
+    }
+
+    /** @param list<TransitionField> $fields */
+    public function fields(array $fields): self
+    {
+        $this->fields = array_values($fields);
+
+        return $this;
+    }
+
+    /**
+     * Who may walk this transition. Several permissions are alternatives, unless one of them
+     * says `requireAll()`. No permission at all leaves the transition to the access rules of
+     * its state.
+     */
+    public function permission(TransitionPermission $permission): self
+    {
+        $this->permissions[] = $permission;
+
+        return $this;
+    }
+
+    /** @param list<TransitionPermission> $permissions */
+    public function permissions(array $permissions): self
+    {
+        $this->permissions = array_values($permissions);
 
         return $this;
     }
@@ -345,6 +392,18 @@ final class Transition
         return $this->notifications;
     }
 
+    /** @return list<TransitionField> */
+    public function formFields(): array
+    {
+        return $this->fields;
+    }
+
+    /** @return list<TransitionPermission> */
+    public function transitionPermissions(): array
+    {
+        return $this->permissions;
+    }
+
     /** @return array<string,mixed> */
     public function toArray(): array
     {
@@ -352,7 +411,13 @@ final class Transition
             throw new InvalidArgumentException("The transition [{$this->name}] declares a request scope but does not open a request: call opensRequest().");
         }
 
-        return [
+        $names = array_map(static fn (TransitionField $field): string => $field->name(), $this->fields);
+
+        if (count($names) !== count(array_unique($names))) {
+            throw new InvalidArgumentException("The transition [{$this->name}] declares the same field twice.");
+        }
+
+        $data = [
             'name' => $this->name,
             'from' => $this->from,
             'to' => $this->to,
@@ -367,5 +432,17 @@ final class Transition
             'validation_rules' => array_map(static fn (ValidationRule $r): array => $r->toArray(), $this->validationRules),
             'notifications' => array_map(static fn (Notification $n): array => $n->toArray(), $this->notifications),
         ];
+
+        // Written only when declared, so the export of a workflow that uses neither stays the
+        // same array it always was.
+        if ($this->fields !== []) {
+            $data['fields'] = array_map(static fn (TransitionField $f): array => $f->toArray(), $this->fields);
+        }
+
+        if ($this->permissions !== []) {
+            $data['permissions'] = array_map(static fn (TransitionPermission $p): array => $p->toArray(), $this->permissions);
+        }
+
+        return $data;
     }
 }

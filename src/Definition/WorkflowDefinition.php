@@ -2,6 +2,8 @@
 
 namespace RoBYCoNTe\FilamentFlow\Definition;
 
+use RoBYCoNTe\FilamentFlow\Definition\Enums\ValidationLevel;
+
 /**
  * Fully typed definition of a workflow: states, transitions, per-state field
  * rules, side effects and validation rules. Applied idempotently by
@@ -292,7 +294,8 @@ final class WorkflowDefinition
                 ->confirm((bool) ($transition['requires_confirmation'] ?? false))
                 ->requiresReason((bool) ($transition['requires_reason'] ?? false))
                 ->conditions($transition['conditions'] ?? [])
-                ->metadata($transition['metadata'] ?? []);
+                ->metadata($transition['metadata'] ?? [])
+                ->validationLevel(ValidationLevel::tryFrom((string) ($transition['validation_level'] ?? '')) ?? ValidationLevel::Full);
 
             foreach ($transition['side_effects'] ?? [] as $effect) {
                 $built->sideEffect(SideEffect::fromArray($effect));
@@ -300,6 +303,14 @@ final class WorkflowDefinition
 
             foreach ($transition['validation_rules'] ?? [] as $rule) {
                 $built->validationRule(ValidationRule::fromArray($rule));
+            }
+
+            foreach ($transition['fields'] ?? [] as $field) {
+                $built->field(TransitionField::fromArray($field));
+            }
+
+            foreach ($transition['permissions'] ?? [] as $permission) {
+                $built->permission(TransitionPermission::fromArray($permission));
             }
 
             $built->notifications(array_map(

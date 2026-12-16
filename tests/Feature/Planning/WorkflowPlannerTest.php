@@ -9,11 +9,13 @@ use RoBYCoNTe\FilamentFlow\Definition\Planning\WorkflowPlanner;
 use RoBYCoNTe\FilamentFlow\Definition\SideEffect;
 use RoBYCoNTe\FilamentFlow\Definition\State;
 use RoBYCoNTe\FilamentFlow\Definition\Transition;
+use RoBYCoNTe\FilamentFlow\Definition\TransitionFormFields;
 use RoBYCoNTe\FilamentFlow\Definition\ValidationRule;
 use RoBYCoNTe\FilamentFlow\Definition\WorkflowDefinition;
 use RoBYCoNTe\FilamentFlow\Models\Workflow;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowState;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowTransition;
+use RoBYCoNTe\FilamentFlow\Models\WorkflowTransitionField;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowTransitionSideEffect;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowTransitionValidationRule;
 use RoBYCoNTe\FilamentFlow\Tests\Fixtures\Models\Order;
@@ -138,6 +140,12 @@ class WorkflowPlannerTest extends TestCase
             if (isset($declared->effects()[$position])) {
                 WorkflowTransitionSideEffect::create(['sort_order' => $position] + $declared->effects()[$position]->toArray() + ['transition_id' => $transition->id]);
             }
+        }
+
+        // The dialog the applier writes next to the rules: without it the transition would rightly
+        // look out of date.
+        foreach (TransitionFormFields::rows($declared) as $field) {
+            WorkflowTransitionField::create($field + ['transition_id' => $transition->id]);
         }
     }
 
