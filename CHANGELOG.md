@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-16
+
+### Added
+- `OwnerColumn::withRoles(false)`: the owner without the roles under the name, for a host whose records are all
+  held by people of the same role.
+
+### Changed
+- The owner column centres the avatar on the lines beside it: with the name alone it no longer sits above the
+  middle of the avatar.
+
 ## [0.15.0] - 2026-12-16
 
 A workflow declared in code can now say who may walk each transition and what its dialog asks for, including

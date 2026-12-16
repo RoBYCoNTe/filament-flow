@@ -11,7 +11,7 @@
     $avatarColor = $owner ? $avatarColors[crc32($owner['name']) % count($avatarColors)] : null;
 @endphp
 
-<div class="flex items-start gap-2 px-3 py-4">
+<div class="flex items-center gap-2 px-3 py-4">
     @if ($owner === null)
         <span class="text-sm text-gray-400 dark:text-gray-500">—</span>
     @else

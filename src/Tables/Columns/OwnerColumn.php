@@ -27,6 +27,8 @@ class OwnerColumn extends Column
 
     protected bool $inlinesLastChange = true;
 
+    protected bool $withRoles = true;
+
     /**
      * The words the host uses for its own roles, keyed by role name.
      *
@@ -77,6 +79,22 @@ class OwnerColumn extends Column
         return $this->inlinesLastChange;
     }
 
+    /**
+     * Whether the roles of the owner are written under the name: a host whose records are all
+     * held by people of the same role may find the line says nothing.
+     */
+    public function withRoles(bool $condition = true): static
+    {
+        $this->withRoles = $condition;
+
+        return $this;
+    }
+
+    public function getWithRoles(): bool
+    {
+        return $this->withRoles;
+    }
+
     /** @param array<string, string> $labels */
     public function roleLabels(array $labels): static
     {
@@ -110,7 +128,9 @@ class OwnerColumn extends Column
             return null;
         }
 
-        return UserSummary::of($owner, $this->roleLabels);
+        $summary = UserSummary::of($owner, $this->roleLabels);
+
+        return $this->withRoles ? $summary : [...$summary, 'roles' => ''];
     }
 
     /**

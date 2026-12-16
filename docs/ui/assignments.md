@@ -194,12 +194,13 @@ OwnerColumn::make('owner')
     ->roleLabels(['admin' => 'Amministratore']) // the words of the host, keyed by role name
     ->historyLimit(5)      // how many handovers the tooltip lists (default: 5)
     ->withHistory(false)   // the bare name, without the handovers
+    ->withRoles(false)     // no roles under the name
     ->inlinesLastChange(false), // the last handover only in the tooltip
 ```
 
 ### Visual Behavior
 
-- the current owner is an avatar with initials and the name, with the roles underneath
+- the current owner is an avatar with initials and the name, with the roles underneath (`->withRoles(false)` leaves them out)
 - when the record changed hands, the column says **`from <previous holder> · <date>`** under
 the name, with a badge carrying how many handovers there were and a tooltip listing them all
 (previous holder, date, what they kept, the note)

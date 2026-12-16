@@ -2,6 +2,7 @@
 
 namespace RoBYCoNTe\FilamentFlow\Tests\Feature\Tables;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RoBYCoNTe\FilamentFlow\Models\WorkflowOwnerChange;
 use RoBYCoNTe\FilamentFlow\Tables\Columns\OwnerColumn;
@@ -137,6 +138,31 @@ class OwnerColumnTest extends TestCase
         $this->assertNotNull($owner);
         $this->assertSame('Mario Rossi', $owner['name']);
         $this->assertSame([], $queries, 'An owner already loaded costs no query.');
+    }
+
+    /** The roles are written under the name, in the words of the host, unless the host leaves them out. */
+    public function test_the_roles_can_be_left_out(): void
+    {
+        $owner = new class extends User
+        {
+            /** @return Collection<int, string> */
+            public function getRoleNames(): Collection
+            {
+                return collect(['beneficiary']);
+            }
+        };
+        $owner->forceFill(['id' => $this->owner->id, 'name' => 'Mario Rossi'])->exists = true;
+        $order = $this->order->fresh()->setRelation('user', $owner);
+
+        $shown = OwnerColumn::make('owner')->roleLabels(['beneficiary' => 'Beneficiario']);
+        $this->assertTrue($shown->getWithRoles());
+        $this->assertSame('Beneficiario', $shown->getOwner($order)['roles']);
+
+        $hidden = OwnerColumn::make('owner')->roleLabels(['beneficiary' => 'Beneficiario'])->withRoles(false);
+        $this->assertFalse($hidden->getWithRoles());
+        $this->assertSame('', $hidden->getOwner($order)['roles']);
+        $this->assertSame('Mario Rossi', $hidden->getOwner($order)['name']);
+        $this->assertSame('MR', $hidden->getOwner($order)['initials']);
     }
 
     public function test_the_history_limit_is_configurable(): void
