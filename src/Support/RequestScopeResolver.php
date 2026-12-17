@@ -4,6 +4,7 @@ namespace RoBYCoNTe\FilamentFlow\Support;
 
 use Illuminate\Database\Eloquent\Model;
 use RoBYCoNTe\FilamentFlow\Contracts\FieldListProviderInterface;
+use RoBYCoNTe\FilamentFlow\Contracts\ProvidesRequestScopeDependents;
 use RoBYCoNTe\FilamentFlow\Contracts\ResolvesRequestScope;
 use RoBYCoNTe\FilamentFlow\Definition\RequestScope;
 use RoBYCoNTe\FilamentFlow\Models\Workflow;
@@ -19,6 +20,9 @@ use WeakMap;
  * counting the moment a later transition answers it or the record leaves the state it was sent
  * to. Several requests add up: the fields of all of them are open, and one exclusive request is
  * enough for the rest to stay frozen.
+ *
+ * A host may open, with what was picked, the fields a change of it brings into view
+ * ({@see ProvidesRequestScopeDependents}): the history keeps the pick, the dependents are added here.
  *
  * Permissions are read field by field, so both reads are remembered — what a workflow declares
  * for as long as the resolver lives, what a record has for as long as the record stays in the
@@ -130,7 +134,7 @@ final class RequestScopeResolver implements ResolvesRequestScope
                 ));
 
                 if ($paths !== []) {
-                    $open[] = ['scope' => $scope, 'paths' => $paths];
+                    $open[] = ['scope' => $scope, 'paths' => $this->withDependents($record, $scope, $paths)];
                 }
             }
         }
@@ -138,6 +142,27 @@ final class RequestScopeResolver implements ResolvesRequestScope
         $this->requests[$record] = ['state' => $state, 'requests' => $open];
 
         return $open;
+    }
+
+    /**
+     * The picked paths with the ones a change of them can bring into view, as the host tells them
+     * ({@see ProvidesRequestScopeDependents}), within what the request allows.
+     *
+     * @param  list<string>  $paths
+     * @return list<string>
+     */
+    private function withDependents(Model $record, RequestScope $scope, array $paths): array
+    {
+        if (! app()->bound(ProvidesRequestScopeDependents::class)) {
+            return $paths;
+        }
+
+        $dependents = array_filter(
+            app(ProvidesRequestScopeDependents::class)->dependentsOf($record, $paths),
+            static fn (mixed $path): bool => is_string($path) && $path !== '' && $scope->allows($path),
+        );
+
+        return array_values(array_unique([...$paths, ...$dependents]));
     }
 
     /**

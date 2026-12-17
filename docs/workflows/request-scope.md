@@ -78,6 +78,33 @@ are open to the current user. The overlay (`Support\RequestScopeOverlay`) sits i
 A rule on an ancestor covers its descendants. Rows of a nested list have no scope of their own:
 the pick is on fields and columns.
 
+### Fields a change brings into view
+
+The requester picks among the fields the record shows when the request is made, so a field hidden
+by the data (shown only while a toggle is off, or for one answer of a radio) is not on offer. The
+answering side would change the picked field, see the hidden ones appear, and find them read-only.
+
+A host that knows which fields depend on which binds `Contracts\ProvidesRequestScopeDependents`:
+
+```php
+use RoBYCoNTe\FilamentFlow\Contracts\ProvidesRequestScopeDependents;
+
+$this->app->bind(ProvidesRequestScopeDependents::class, MyDependents::class);
+
+final class MyDependents implements ProvidesRequestScopeDependents
+{
+    public function dependentsOf(Model $record, array $paths): array
+    {
+        // the fields whose visibility reads one of $paths
+    }
+}
+```
+
+The resolver opens them together with the pick, within what the request allows (the whitelist
+still has the last word). The history keeps the pick as the requester made it: the notification,
+the recap and `requireChange()` read only what was picked. When nothing is bound, a request opens
+exactly what was picked.
+
 ## Reading it back
 
 `Support\OpenRequest` carries the pick (`scope`, `hasScope()`, `attachmentIds()`,

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-17
+
+### Added
+- `Contracts\ProvidesRequestScopeDependents`: a host may open, with the fields the requester picked, the ones a
+  change of them brings into view (a field shown only while a toggle is off). The resolver adds them within what the
+  request allows; the history keeps the pick as it was made. See
+  [Fields a change brings into view](docs/workflows/request-scope.md#fields-a-change-brings-into-view).
+
 ## [0.16.0] - 2026-12-16
 
 ### Added
